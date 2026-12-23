@@ -110,7 +110,7 @@ def save_debug(page: Any, reason: str) -> None:
         log(f"Title: {page.title()}")
         text = page.locator("body").inner_text(timeout=5000)
         snippet = " ".join(text.split())[:800]
-        log(f"Текст страницы: {snippet}")
+        log(f"1Текст страницы: {snippet}")
     except Exception as exc:
         log(f"Не удалось прочитать текст страницы: {exc}")
 
