@@ -104,6 +104,23 @@ def load_cookies(cookies_path: Path) -> list[dict[str, Any]]:
     return cookies
 
 
+def save_debug(page: Any, reason: str) -> None:
+    log(f"Сохраняю диагностику ({reason})...")
+    try:
+        log(f"Title: {page.title()}")
+        text = page.locator("body").inner_text(timeout=5000)
+        snippet = " ".join(text.split())[:800]
+        log(f"Текст страницы: {snippet}")
+    except Exception as exc:
+        log(f"Не удалось прочитать текст страницы: {exc}")
+
+    try:
+        page.screenshot(path="debug.png", full_page=True)
+        log("Скриншот сохранён в debug.png")
+    except Exception as exc:
+        log(f"Не удалось сохранить скриншот: {exc}")
+
+
 def main() -> int:
     log(f"Загружаю cookies из {COOKIES_FILE}")
     cookies = load_cookies(COOKIES_FILE)
@@ -124,6 +141,11 @@ def main() -> int:
         context = browser.new_context(
             viewport={"width": 1366, "height": 900},
             locale="ru-RU",
+            user_agent=(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0.0.0 Safari/537.36"
+            ),
         )
         context.add_cookies(cookies)
 
@@ -133,25 +155,43 @@ def main() -> int:
         try:
             log(f"Открываю {TARGET_URL}")
             page.goto(TARGET_URL, wait_until="domcontentloaded")
+            time.sleep(3)
             log(f"Итоговый URL: {page.url}")
+            log(f"Title страницы: {page.title()}")
 
             if "login" in page.url or "account/login" in page.url:
-                log("Сессия не авторизована (редирект на вход).")
+                save_debug(page, "redirect_to_login")
                 return 2
 
-            button = page.locator(
-                'button[data-qa*="resume-update-button"]',
-                has_text=BUTTON_TEXT,
-            ).first
+            # Пробуем несколько вариантов поиска кнопки
+            selectors = [
+                page.locator('button[data-qa*="resume-update-button"]', has_text=BUTTON_TEXT).first,
+                page.get_by_role("button", name=BUTTON_TEXT).first,
+                page.get_by_text(BUTTON_TEXT, exact=True).first,
+            ]
 
-            try:
-                button.wait_for(state="visible", timeout=TIMEOUT_MS)
-            except PlaywrightTimeoutError:
-                button = page.get_by_role("button", name=BUTTON_TEXT).first
-                button.wait_for(state="visible", timeout=TIMEOUT_MS)
+            button = None
+            for loc in selectors:
+                try:
+                    loc.wait_for(state="visible", timeout=8000)
+                    button = loc
+                    break
+                except PlaywrightTimeoutError:
+                    continue
+
+            if button is None:
+                body_text = page.locator("body").inner_text(timeout=5000).lower()
+                if any(k in body_text for k in ("сможете поднять", "поднимать можно", "через ")):
+                    log("Похоже, действует кулдаун поднятия резюме.")
+                    save_debug(page, "cooldown")
+                    return 0
+
+                save_debug(page, "button_not_found")
+                return 1
 
             if not button.is_enabled():
-                log("Кнопка «Поднять в поиске» недоступна (возможно, кулдаун).")
+                log("Кнопка «Поднять в поиске» недоступна (кулдаун).")
+                save_debug(page, "button_disabled")
                 return 0
 
             button.scroll_into_view_if_needed()

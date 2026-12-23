@@ -30,3 +30,10 @@ jobs:
           HEADLESS: "true"
           HH_COOKIES_FILE: hh.ru_cookies.txt
         run: python hh_bump_resume.py
+      - name: Upload debug screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hh-debug-screenshot
+          path: debug.png
+          if-no-files-found: ignore
