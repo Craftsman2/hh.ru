@@ -18,18 +18,32 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: "pip"
 
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
       - name: Install Playwright Chromium
-        run: playwright install --with-deps chromium
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            playwright install --with-deps chromium
+          else
+            playwright install chromium
+          fi
 
       - name: Run resume bump script
         env:
           HEADLESS: "true"
           HH_COOKIES_FILE: hh.ru_cookies.txt
         run: python hh_bump_resume.py
+
       - name: Upload debug screenshot
         if: always()
         uses: actions/upload-artifact@v4
