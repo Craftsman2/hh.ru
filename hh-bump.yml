@@ -1,0 +1,47 @@
+name: Bump HH Resume
+
+on:
+  schedule:
+    # Каждые 4 часа (UTC). Для hh.ru обычно актуально, но точное время лучше сверить с часовым поясом.
+    - cron: "5 */4 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install Playwright Chromium
+        run: playwright install --with-deps chromium
+
+      - name: Write cookies file
+        env:
+          HH_COOKIES_TXT: ${{ secrets.HH_COOKIES_TXT }}
+        run: |
+          if [ -z "$HH_COOKIES_TXT" ]; then
+            echo "Secret HH_COOKIES_TXT is empty"
+            exit 1
+          fi
+          printf '%s\n' "$HH_COOKIES_TXT" > hh.ru_cookies.txt
+
+      - name: Run resume bump script
+        env:
+          HEADLESS: "true"
+          HH_COOKIES_FILE: hh.ru_cookies.txt
+        run: python hh_bump_resume.py
+
+      - name: Remove cookies file
+        if: always()
+        run: rm -f hh.ru_cookies.txt
